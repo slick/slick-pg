@@ -50,15 +50,13 @@ trait PgCompositeSupport extends utils.PgCommonJdbcTypes with array.PgArrayJdbcT
 }
 
 class PgCompositeSupportUtils(cl: ClassLoader, emptyMembersAsNull: Boolean) {
+  import utils.PgTextReader._
   import utils.PgTokenHelper._
   import utils.TypeConverters._
 
   def mkCompositeFromString[T <: Struct](implicit ev: u.TypeTag[T]): (String => T) = {
     val converter = mkTokenConverter(u.typeOf[T])
-    (input: String) => {
-      val root = grouping(Tokenizer.tokenize(input))
-      converter.fromToken(root).asInstanceOf[T]
-    }
+    (input: String) => converter.fromText(Some(input)).asInstanceOf[T]
   }
 
   def mkStringFromComposite[T <: Struct](implicit ev: u.TypeTag[T]): (T => String) = {
@@ -70,10 +68,7 @@ class PgCompositeSupportUtils(cl: ClassLoader, emptyMembersAsNull: Boolean) {
 
   def mkCompositeSeqFromString[T <: Struct](implicit ev: u.TypeTag[Seq[T]]): (String => Seq[T]) = {
     val converter = mkTokenConverter(u.typeOf[Seq[T]])
-    (input: String) => {
-      val root = grouping(Tokenizer.tokenize(input))
-      converter.fromToken(root).asInstanceOf[Seq[T]]
-    }
+    (input: String) => converter.fromText(Some(input)).asInstanceOf[Seq[T]]
   }
 
   def mkStringFromCompositeSeq[T <: Struct](implicit ev: u.TypeTag[Seq[T]]): (Seq[T] => String) = {
@@ -84,40 +79,42 @@ class PgCompositeSupportUtils(cl: ClassLoader, emptyMembersAsNull: Boolean) {
   }
 
   ///
-  def mkTokenConverter(theType: u.Type, level: Int = -1)(implicit ev: u.TypeTag[String]): TokenConverter = {
+  def mkTokenConverter(theType: u.Type)(implicit ev: u.TypeTag[String]): TokenConverter = {
     theType match {
       case tpe if tpe <:< u.typeOf[Struct] => {
         val constructor = tpe.decl(u.termNames.CONSTRUCTOR).asMethod
-        val convList = constructor.paramLists.head.map(_.typeSignature).map(mkTokenConverter(_, level +1))
+        val convList = constructor.paramLists.head.map(_.typeSignature).map(mkTokenConverter(_))
         CompositeConverter(tpe, convList)
       }
       case tpe if tpe.typeConstructor =:= u.typeOf[Option[_]].typeConstructor => {
         val pType = tpe.asInstanceOf[u.TypeRef].args(0)
-        OptionConverter(mkTokenConverter(pType, level))
+        OptionConverter(mkTokenConverter(pType))
       }
       case tpe if tpe.typeConstructor <:< u.typeOf[Seq[_]].typeConstructor => {
         val eType = tpe.asInstanceOf[u.TypeRef].args(0)
-        SeqConverter(mkTokenConverter(eType, level +1))
+        SeqConverter(mkTokenConverter(eType), nullable = !(eType <:< u.typeOf[AnyVal]))
       }
       case tpe => {
         val fromString = find(u.typeOf[String], tpe).map(_.conv.asInstanceOf[(String => Any)])
           .getOrElse(throw new IllegalArgumentException(s"Converter NOT FOUND for 'String' => '$tpe'"))
         val ToString = find(tpe, u.typeOf[String]).map(_.conv.asInstanceOf[(Any => String)])
           .getOrElse((v: Any) => v.toString)
-        SimpleConverter(fromString, ToString, level)
+        SimpleConverter(fromString, ToString)
       }
     }
   }
 
   //////////////////////////////////////////////////////////////////////////////////////
   sealed trait TokenConverter {
-    def fromToken(token: Token): Any
+    /** @param text what Postgres printed for the value, or None for NULL */
+    def fromText(text: Option[String]): Any
     def toToken(value: Any): Token
+    /** Whether the value is NULL, a composite with only empty fields, or an array with no elements but empty composites or arrays */
+    def isEmpty(text: Option[String]): Boolean = text.isEmpty
   }
 
-  case class SimpleConverter(fromString: (String => Any), ToString: (Any => String), level: Int) extends TokenConverter {
-    def fromToken(token: Token): Any =
-      if (token == Null) null else fromString(getString(token, level))
+  case class SimpleConverter(fromString: (String => Any), ToString: (Any => String)) extends TokenConverter {
+    def fromText(text: Option[String]): Any = text.map(fromString).orNull
     def toToken(value: Any): Token =
       if (value == null) Null else Chunk(ToString(value))
   }
@@ -126,18 +123,19 @@ class PgCompositeSupportUtils(cl: ClassLoader, emptyMembersAsNull: Boolean) {
     private val constructor = theType.decl(u.termNames.CONSTRUCTOR).asMethod
     private val fieldList = constructor.paramLists.head.map(t => theType.decl(t.name).asTerm)
 
-    def fromToken(token: Token): Any =
-      if (token == Null) null
-      else {
-        val args = 
-          getChildren(token)
-            .zip(convList)
-            .map { case (token, converter) => converter.fromToken(token) }
+    def fromText(text: Option[String]): Any =
+      text.map { t =>
+        val args = readComposite(t).zip(convList).map { case (field, converter) => converter.fromText(field) }
 
         u.runtimeMirror(cl)
           .reflectClass(theType.typeSymbol.asClass)
           .reflectConstructor(constructor)
           .apply(args: _*)
+      }.orNull
+    override def isEmpty(text: Option[String]): Boolean =
+      text.forall { t =>
+        val (fields, unmapped) = readComposite(t).splitAt(convList.size)
+        fields.zip(convList).forall { case (field, converter) => converter.isEmpty(field) } && unmapped.forall(_.isEmpty)
       }
     def toToken(value: Any): Token =
       if (value == null) Null
@@ -152,15 +150,9 @@ class PgCompositeSupportUtils(cl: ClassLoader, emptyMembersAsNull: Boolean) {
   }
 
   case class OptionConverter(delegate: TokenConverter) extends TokenConverter {
-
-    private def isNull(token: Token): Boolean = token match {
-      case g @ GroupToken(_) if emptyMembersAsNull => getChildren(g).forall(isNull)
-      case Null => true
-      case _ => false
-    }
-
-    def fromToken(token: Token): Any =
-      if (isNull(token)) None else Some(delegate.fromToken(token))
+    def fromText(text: Option[String]): Any =
+      if (text.isEmpty || emptyMembersAsNull && isEmpty(text)) None else Some(delegate.fromText(text))
+    override def isEmpty(text: Option[String]): Boolean = delegate.isEmpty(text)
     def toToken(value: Any): Token = value match {
       case Some(v) => delegate.toToken(v)
       case None => Null
@@ -168,9 +160,16 @@ class PgCompositeSupportUtils(cl: ClassLoader, emptyMembersAsNull: Boolean) {
     }
   }
 
-  case class SeqConverter(delegate: TokenConverter) extends TokenConverter {
-    def fromToken(token: Token): Any =
-      if (token == Null) null else getChildren(token).map(delegate.fromToken)
+  case class SeqConverter(delegate: TokenConverter, nullable: Boolean) extends TokenConverter {
+    def fromText(text: Option[String]): Any =
+      text.map { t =>
+        val elements = readArray(t)
+        if (!nullable && elements.contains(None))
+          throw new IllegalArgumentException(s"NULL in an array of primitives, use Option for its elements: $t")
+        elements.map(delegate.fromText)
+      }.orNull
+    override def isEmpty(text: Option[String]): Boolean =
+      text.forall(readArray(_).forall(element => element.isDefined && delegate.isEmpty(element)))
 
     def toToken(value: Any): Token = value match {
       case vList: Seq[Any] => {
