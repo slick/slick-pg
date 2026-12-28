@@ -3,6 +3,7 @@ package com.github.tminglei.slickpg.utils
 import org.scalatest.funsuite.AnyFunSuite
 
 class SimpleArrayUtilsSuite extends AnyFunSuite {
+  private def parse(arrayText: String) = SimpleArrayUtils.fromString(identity)(arrayText)
 
   test("fromString") {
     val v1 = SimpleArrayUtils.fromString(identity)("""{)}""")
@@ -33,7 +34,7 @@ class SimpleArrayUtilsSuite extends AnyFunSuite {
     """{[a}"""       -> "[a"
   ).foreach { case (arrayText, element) =>
     test(s"fromString reads $arrayText") {
-      assert(SimpleArrayUtils.fromString(identity)(arrayText) === Some(Seq(element)))
+      assert(parse(arrayText) === Some(Seq(element)))
     }
   }
 
@@ -43,8 +44,6 @@ class SimpleArrayUtilsSuite extends AnyFunSuite {
     val result = SimpleArrayUtils.fromString[String](identity)(str).orNull
     assert(result == input)
   }
-
-  private def parse(arrayText: String) = SimpleArrayUtils.fromString(identity)(arrayText)
 
   test("fromString with empty arrays, empty strings and nulls") {
     assert(parse("{}") === Some(Nil))
@@ -67,7 +66,7 @@ class SimpleArrayUtilsSuite extends AnyFunSuite {
   }
 
   test("fromString rejects malformed text") {
-    Seq("", "a", "{", "{a", "{a,}", "{,a}", "{\"a}", "{a}b", "{{a}", "{a\\").foreach { arrayText =>
+    Seq("", "a", "{", "{a", "{a,}", "{,a}", "{\"a}", "{a}b", "{{a}", "{{a,}}", "{a\\").foreach { arrayText =>
       withClue(arrayText) {
         assertThrows[IllegalArgumentException](parse(arrayText))
       }

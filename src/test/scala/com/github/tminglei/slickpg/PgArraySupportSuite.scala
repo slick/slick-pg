@@ -191,17 +191,22 @@ class PgArraySupportSuite extends AnyFunSuite with PostgresContainer {
 
     val conn = java.sql.DriverManager.getConnection(container.jdbcUrl)
     try {
-      // the driver sends the elements, Postgres prints the array
-      val print = conn.prepareStatement("select (?::text[])::text")
-      def printed(elements: Seq[String]): String = {
-        print.setArray(1, conn.createArrayOf("text", elements.toArray[AnyRef]))
-        val rs = print.executeQuery()
-        rs.next()
-        rs.getString(1)
+      // the driver sends the strings, Postgres prints each as a one-element array
+      val single = conn.prepareStatement("select array[s]::text from unnest(?::text[]) with ordinality t(s, n) order by n")
+      single.setArray(1, conn.createArrayOf("text", strings.toArray[AnyRef]))
+      val singles = single.executeQuery()
+      strings.foreach { s =>
+        assert(singles.next())
+        assert(fromString(identity)(singles.getString(1)) === Some(Seq(s)))
       }
-      strings.foreach(s => assert(fromString(identity)(printed(Seq(s))) === Some(Seq(s))))
+
+      // and all of them as one array
       val all = strings :+ null
-      assert(fromString(identity)(printed(all)) === Some(all))
+      val print = conn.prepareStatement("select (?::text[])::text")
+      print.setArray(1, conn.createArrayOf("text", all.toArray[AnyRef]))
+      val printed = print.executeQuery()
+      printed.next()
+      assert(fromString(identity)(printed.getString(1)) === Some(all))
 
       // Postgres reads what mkStringUnsafe writes
       val read = conn.prepareStatement("select ?::text[]")

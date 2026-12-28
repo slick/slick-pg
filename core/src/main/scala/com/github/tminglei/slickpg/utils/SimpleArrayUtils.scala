@@ -25,18 +25,22 @@ object SimpleArrayUtils {
 
     /** The top-level elements, with None for NULL */
     def parse(): Seq[Option[String]] = {
+      val elements = array()
+      if (pos < text.length) fail("unexpected text after the array")
+      elements
+    }
+
+    private def array(): Seq[Option[String]] = {
       val elements = Vector.newBuilder[Option[String]]
       expect('{')
-      if (peek == '}') pos += 1
-      else {
-        var more = true
-        while (more) {
+      if (peek != '}') {
+        elements += element()
+        while (peek == ',') {
+          pos += 1
           elements += element()
-          more = peek == ','
-          if (more) pos += 1 else expect('}')
         }
       }
-      if (pos < text.length) fail("unexpected text after the array")
+      expect('}')
       elements.result()
     }
 
@@ -62,19 +66,12 @@ object SimpleArrayUtils {
         buf append nextChar()
       }
       if (pos == start) fail("missing element")
-      if (text.substring(start, pos).equalsIgnoreCase("NULL")) None else Some(buf.toString)
+      if (pos - start == 4 && text.regionMatches(true, start, "NULL", 0, 4)) None else Some(buf.toString)
     }
 
     private def nested(): String = {
       val start = pos
-      expect('{')
-      var depth = 1
-      while (depth > 0) peek match {
-        case '"' => quoted()
-        case '{' => depth += 1; pos += 1
-        case '}' => depth -= 1; pos += 1
-        case _   => nextChar()
-      }
+      array()
       text.substring(start, pos)
     }
 
