@@ -14,84 +14,10 @@ object SimpleArrayUtils {
    * passed to `convert` as its unparsed text. Returns None if `arrString` is null.
    */
   def fromString[T](convert: String => T)(arrString: String): Option[Seq[T]] =
-    Option(arrString).map(new ArrayTextParser(_).parse().map {
+    Option(arrString).map(PgTextReader.readArray(_).map {
       case Some(element) => convert(element)
       case None          => null.asInstanceOf[T]
     })
-
-  /** In array text only `{`, `}`, `,`, `"` and `\` are special, and `\` makes the next character literal. */
-  private class ArrayTextParser(text: String) {
-    private var pos = 0
-
-    /** The top-level elements, with None for NULL */
-    def parse(): Seq[Option[String]] = {
-      val elements = array()
-      if (pos < text.length) fail("unexpected text after the array")
-      elements
-    }
-
-    private def array(): Seq[Option[String]] = {
-      val elements = Vector.newBuilder[Option[String]]
-      expect('{')
-      if (peek != '}') {
-        elements += element()
-        while (peek == ',') {
-          pos += 1
-          elements += element()
-        }
-      }
-      expect('}')
-      elements.result()
-    }
-
-    private def element(): Option[String] = peek match {
-      case '"' => Some(quoted())
-      case '{' => Some(nested())
-      case _   => unquoted()
-    }
-
-    private def quoted(): String = {
-      val buf = new StringBuilder
-      expect('"')
-      while (peek != '"') buf append nextChar()
-      pos += 1
-      buf.toString
-    }
-
-    private def unquoted(): Option[String] = {
-      val start = pos
-      val buf = new StringBuilder
-      while (peek != ',' && peek != '}') {
-        if (peek == '"' || peek == '{') fail(s"unexpected '$peek'")
-        buf append nextChar()
-      }
-      if (pos == start) fail("missing element")
-      if (pos - start == 4 && text.regionMatches(true, start, "NULL", 0, 4)) None else Some(buf.toString)
-    }
-
-    private def nested(): String = {
-      val start = pos
-      array()
-      text.substring(start, pos)
-    }
-
-    private def peek: Char =
-      if (pos < text.length) text.charAt(pos) else fail("unexpected end")
-
-    /** Consumes one possibly escaped character */
-    private def nextChar(): Char = {
-      if (peek == '\\') pos += 1
-      val ch = peek
-      pos += 1
-      ch
-    }
-
-    private def expect(ch: Char): Unit =
-      if (peek == ch) pos += 1 else fail(s"expected '$ch'")
-
-    private def fail(message: String): Nothing =
-      throw new IllegalArgumentException(s"Malformed array text, $message at position $pos: $text")
-  }
 
   private def escaped(str: String): String = {
     val buf = new StringBuilder()
