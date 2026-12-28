@@ -183,6 +183,35 @@ class PgArraySupportSuite extends AnyFunSuite with PostgresContainer {
     ), Duration.Inf)
   }
 
+  test("fromString and mkString agree with Postgres's array text") {
+    val special = Seq("\"", "\\", "'", "{", "}", "(", ")", "[", "]", ",", " ", "a")
+    val strings = Vector("", "NULL", "null", "\t", "\n", "é") ++ special ++
+      (for (a <- special; b <- special) yield a + b) ++
+      (for (a <- special; b <- special; c <- special) yield a + b + c)
+
+    val conn = java.sql.DriverManager.getConnection(container.jdbcUrl)
+    try {
+      // the driver sends the elements, Postgres prints the array
+      val print = conn.prepareStatement("select (?::text[])::text")
+      def printed(elements: Seq[String]): String = {
+        print.setArray(1, conn.createArrayOf("text", elements.toArray[AnyRef]))
+        val rs = print.executeQuery()
+        rs.next()
+        rs.getString(1)
+      }
+      strings.foreach(s => assert(fromString(identity)(printed(Seq(s))) === Some(Seq(s))))
+      val all = strings :+ null
+      assert(fromString(identity)(printed(all)) === Some(all))
+
+      // Postgres reads what mkStringUnsafe writes
+      val read = conn.prepareStatement("select ?::text[]")
+      read.setString(1, mkStringUnsafe(identity[String])(all))
+      val rs = read.executeQuery()
+      rs.next()
+      assert(rs.getArray(1).getArray.asInstanceOf[Array[String]].toSeq === all)
+    } finally conn.close()
+  }
+
   //------------------------------------------------------------------------
 
   case class ArrayBean1(

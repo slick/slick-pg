@@ -9,14 +9,92 @@ import scala.reflect.ClassTag
 object SimpleArrayUtils {
   import PgTokenHelper._
 
+  /**
+   * Parses the text form of a Postgres array. An unquoted `NULL` element becomes null; a nested array is
+   * passed to `convert` as its unparsed text. Returns None if `arrString` is null.
+   */
   def fromString[T](convert: String => T)(arrString: String): Option[Seq[T]] =
-    grouping(Tokenizer.tokenize(arrString)) match {
-      case Null => None
-      case root => Some(getChildren(root).map {
-        case Null  => null.asInstanceOf[T]
-        case token => convert(getString(token, 0))
-      })
+    Option(arrString).map(new ArrayTextParser(_).parse().map {
+      case Some(element) => convert(element)
+      case None          => null.asInstanceOf[T]
+    })
+
+  /** In array text only `{`, `}`, `,`, `"` and `\` are special, and `\` makes the next character literal. */
+  private class ArrayTextParser(text: String) {
+    private var pos = 0
+
+    /** The top-level elements, with None for NULL */
+    def parse(): Seq[Option[String]] = {
+      val elements = Vector.newBuilder[Option[String]]
+      expect('{')
+      if (peek == '}') pos += 1
+      else {
+        var more = true
+        while (more) {
+          elements += element()
+          more = peek == ','
+          if (more) pos += 1 else expect('}')
+        }
+      }
+      if (pos < text.length) fail("unexpected text after the array")
+      elements.result()
     }
+
+    private def element(): Option[String] = peek match {
+      case '"' => Some(quoted())
+      case '{' => Some(nested())
+      case _   => unquoted()
+    }
+
+    private def quoted(): String = {
+      val buf = new StringBuilder
+      expect('"')
+      while (peek != '"') buf append nextChar()
+      pos += 1
+      buf.toString
+    }
+
+    private def unquoted(): Option[String] = {
+      val start = pos
+      val buf = new StringBuilder
+      while (peek != ',' && peek != '}') {
+        if (peek == '"' || peek == '{') fail(s"unexpected '$peek'")
+        buf append nextChar()
+      }
+      if (pos == start) fail("missing element")
+      if (text.substring(start, pos).equalsIgnoreCase("NULL")) None else Some(buf.toString)
+    }
+
+    private def nested(): String = {
+      val start = pos
+      expect('{')
+      var depth = 1
+      while (depth > 0) peek match {
+        case '"' => quoted()
+        case '{' => depth += 1; pos += 1
+        case '}' => depth -= 1; pos += 1
+        case _   => nextChar()
+      }
+      text.substring(start, pos)
+    }
+
+    private def peek: Char =
+      if (pos < text.length) text.charAt(pos) else fail("unexpected end")
+
+    /** Consumes one possibly escaped character */
+    private def nextChar(): Char = {
+      if (peek == '\\') pos += 1
+      val ch = peek
+      pos += 1
+      ch
+    }
+
+    private def expect(ch: Char): Unit =
+      if (peek == ch) pos += 1 else fail(s"expected '$ch'")
+
+    private def fail(message: String): Nothing =
+      throw new IllegalArgumentException(s"Malformed array text, $message at position $pos: $text")
+  }
 
   private def escaped(str: String): String = {
     val buf = new StringBuilder()
