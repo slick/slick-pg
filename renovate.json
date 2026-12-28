@@ -1,0 +1,21 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended"],
+  "customManagers": [
+    {
+      "description": "Renovate only finds the Scala version used in scalaVersion, which is 2.13",
+      "customType": "regex",
+      "managerFilePatterns": ["/^build\\.sbt$/"],
+      "matchStrings": ["val (?<depName>scala(212|3)) = \"(?<currentValue>.+)\""],
+      "packageNameTemplate": "org.scala-lang:scala-library",
+      "datasourceTemplate": "maven"
+    }
+  ],
+  "packageRules": [
+    {
+      "description": "Stay within each Scala series",
+      "matchDepNames": ["scala", "scala212", "scala3"],
+      "allowedVersions": "/^{{major}}\\.{{minor}}\\./"
+    }
+  ]
+}

@@ -2,6 +2,12 @@ val scala212 = "2.12.21"
 val scala213 = "2.13.18"
 val scala3 = "3.9.0"
 
+// Renovate updates dependencies that share a version together
+val slickVersion = "4.0.0-RC2"
+val testcontainersVersion = "0.44.1"
+val json4sVersion = "4.1.1"
+val circeVersion = "0.14.16"
+
 lazy val commonSettings = Seq(
   organizationName := "slick-pg",
   organization := "com.typesafe.slick",
@@ -51,16 +57,16 @@ def mainDependencies(scalaVersion: String) = {
 
   Seq (
     "dev.zio" %% "izumi-reflect" % "3.0.9",
-    "com.typesafe.slick" %% "slick" % "4.0.0-RC2",
-    "com.typesafe.slick" %% "slick-future" % "4.0.0-RC2",
+    "com.typesafe.slick" %% "slick" % slickVersion,
+    "com.typesafe.slick" %% "slick-future" % slickVersion,
     "org.typelevel" %% "cats-effect" % "3.6.1",
     "co.fs2" %% "fs2-core" % "3.12.0",
     "org.postgresql" % "postgresql" % "42.7.13",
     "org.scala-lang.modules" %% "scala-collection-compat" % "2.14.0",
     "org.slf4j" % "slf4j-simple" % "2.0.18" % "provided",
     "org.scalatest" %% "scalatest" % "3.2.20" % "test",
-    "com.dimafeng" %% "testcontainers-scala-scalatest" % "0.44.1" % "test",
-    "com.dimafeng" %% "testcontainers-scala-postgresql" % "0.44.1" % "test"
+    "com.dimafeng" %% "testcontainers-scala-scalatest" % testcontainersVersion % "test",
+    "com.dimafeng" %% "testcontainers-scala-postgresql" % testcontainersVersion % "test"
   ) ++ (if (isScala3) Nil else Seq("org.scala-lang" % "scala-reflect" % scalaVersion))
 }
 
@@ -100,9 +106,9 @@ lazy val slickPgJson4s = (project in file("./addons/json4s"))
     name := "slick-pg_json4s",
     description := "Slick extensions for PostgreSQL - json4s module",
     libraryDependencies := mainDependencies(scalaVersion.value) ++ Seq(
-      "io.github.json4s" %% "json4s-ast" % "4.1.1",
-      "io.github.json4s" %% "json4s-core" % "4.1.1",
-      "io.github.json4s" %% "json4s-native" % "4.1.1" % "test"
+      "io.github.json4s" %% "json4s-ast" % json4sVersion,
+      "io.github.json4s" %% "json4s-core" % json4sVersion,
+      "io.github.json4s" %% "json4s-native" % json4sVersion % "test"
     )
   )
   .dependsOn (slickPgCore % "test->test;compile->compile")
@@ -160,9 +166,9 @@ lazy val slickPgCirceJson = (project in file("./addons/circe-json"))
     description := "Slick extensions for PostgreSQL - circe module",
     libraryDependencies := mainDependencies(scalaVersion.value) ++
       Seq(
-        "io.circe" %% "circe-core" % "0.14.16",
-        "io.circe" %% "circe-generic" % "0.14.16",
-        "io.circe" %% "circe-parser" % "0.14.16"
+        "io.circe" %% "circe-core" % circeVersion,
+        "io.circe" %% "circe-generic" % circeVersion,
+        "io.circe" %% "circe-parser" % circeVersion
       )
   )
   .dependsOn (slickPgCore % "test->test;compile->compile")
