@@ -3,6 +3,7 @@ package com.github.tminglei.slickpg.utils
 import org.scalatest.funsuite.AnyFunSuite
 
 class SimpleArrayUtilsSuite extends AnyFunSuite {
+  private def parse(arrayText: String) = SimpleArrayUtils.fromString(identity)(arrayText)
 
   test("fromString") {
     val v1 = SimpleArrayUtils.fromString(identity)("""{)}""")
@@ -21,10 +22,54 @@ class SimpleArrayUtilsSuite extends AnyFunSuite {
     assert(v5 === Some(Seq(")suffix")))
   }
 
+  // Each key is how Postgres prints a one-element text[] holding the value, e.g. SELECT ARRAY['(']::text
+  Seq(
+    """{"\""}"""     -> "\"",
+    """{"\\"}"""     -> "\\",
+    """{"\\\""}"""   -> "\\\"",
+    """{"\"\""}"""   -> "\"\"",
+    """{"{\""}"""    -> "{\"",
+    """{"{\"}"}"""   -> "{\"}",
+    """{(}"""        -> "(",
+    """{[a}"""       -> "[a"
+  ).foreach { case (arrayText, element) =>
+    test(s"fromString reads $arrayText") {
+      assert(parse(arrayText) === Some(Seq(element)))
+    }
+  }
+
   test("mkString & fromString") {
     val input = List("Test \\n")
     val str = SimpleArrayUtils.mkString[String](identity)(input)
     val result = SimpleArrayUtils.fromString[String](identity)(str).orNull
     assert(result == input)
+  }
+
+  test("fromString with empty arrays, empty strings and nulls") {
+    assert(parse("{}") === Some(Nil))
+    assert(parse("""{""}""") === Some(Seq("")))
+    assert(parse("""{NULL,"NULL",null}""") === Some(Seq(null, "NULL", null)))
+    assert(parse(null) === None)
+  }
+
+  test("fromString with several elements") {
+    assert(parse("""{a,"b,c","{d}","say \"hi\"",(e),"\\",f g}""") ===
+      Some(Seq("a", "b,c", "{d}", "say \"hi\"", "(e)", "\\", "f g")))
+    assert(parse("""{"[1,3)","(,5]"}""") === Some(Seq("[1,3)", "(,5]")))
+    assert(parse("""{"{\"a\": [1, \"x\\\"y\"]}"}""") === Some(Seq("""{"a": [1, "x\"y"]}""")))
+  }
+
+  test("fromString passes nested arrays on as array text") {
+    val nested = parse("""{{"a,}",b},{"\"",NULL}}""")
+    assert(nested === Some(Seq("""{"a,}",b}""", """{"\"",NULL}""")))
+    assert(nested.get.map(parse(_).get) === Seq(Seq("a,}", "b"), Seq("\"", null)))
+  }
+
+  test("fromString rejects malformed text") {
+    Seq("", "a", "{", "{a", "{a,}", "{,a}", "{\"a}", "{a}b", "{{a}", "{{a,}}", "{a\\").foreach { arrayText =>
+      withClue(arrayText) {
+        assertThrows[IllegalArgumentException](parse(arrayText))
+      }
+    }
   }
 }
