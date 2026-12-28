@@ -57,7 +57,7 @@ def mainDependencies(scalaVersion: String) = {
   val isScala3 = scalaVersion.startsWith("3")
 
   Seq (
-    "dev.zio" %% "izumi-reflect" % "3.0.9",
+    "dev.zio" %% "izumi-reflect" % "3.0.11",
     "com.typesafe.slick" %% "slick" % slickVersion,
     "com.typesafe.slick" %% "slick-future" % slickVersion,
     "org.typelevel" %% "cats-effect" % "3.6.1",
