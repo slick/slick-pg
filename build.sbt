@@ -50,7 +50,6 @@ def mainDependencies(scalaVersion: String) = {
   val isScala3 = scalaVersion.startsWith("3")
 
   Seq (
-    "org.scala-lang.modules" %% "scala-parser-combinators" % (if (isScala3) "2.3.0" else "1.1.2"),
     "dev.zio" %% "izumi-reflect" % "3.0.9",
     "com.typesafe.slick" %% "slick" % "4.0.0-RC2",
     "com.typesafe.slick" %% "slick-future" % "4.0.0-RC2",
