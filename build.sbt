@@ -24,6 +24,7 @@ lazy val commonSettings = Seq(
     "-language:higherKinds",
     "-language:postfixOps",
     "-language:existentials"),
+  javacOptions ++= Seq("--release", "8"),
 
   fork := true,
   javaOptions ++= Seq("-XX:MaxMetaspaceSize=512m"),
