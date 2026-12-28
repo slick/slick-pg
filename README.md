@@ -27,8 +27,8 @@ Slick-pg
 - Pg_trgm
 
 
-** _Tested on `PostgreSQL 11/12/13/14` with `Slick 4.0.0`._  
-** _`Java 8`+ is required (except for `play-json` addon, which requires `java 11`+)._  
+** _Tested on `PostgreSQL 11/12/13/14` with `Slick 4.0.0-RC2`._  
+** _`Java 8`+ is required with Scala 2.12 and 2.13 (`java 11`+ for the `play-json` addon), and `java 17`+ with Scala 3. In 4.0.0-RC1, the `jts` addons need `java 21`+._  
 
 
 
@@ -163,7 +163,7 @@ Here's the related technical details:
 | `slickpg` MacAddrString                                                                                  | macaddr               | no 3rd party dependencies            |
 | `slickpg` JsonString                                                                                     | json                  | no 3rd party dependencies            |
 | `json4s` JValue                                                                                          | json                  | `json4s` v4.0.7                      |
-| `play-json` JsValue                                                                                      | json                  | `play-json` v2.10 or v3.0            |
+| `play-json` JsValue                                                                                      | json                  | `play-json` v3.0                     |
 | `spray-json` JsValue                                                                                     | json                  | `spray-json` v1.3.5                  |
 | `argonaut json` Json                                                                                     | json                  | `argonaut` v6.3.9                    |
 | `circe json` Json                                                                                        | json                  | `circe` v0.14.6                      |
@@ -198,51 +198,49 @@ Install
 -------
 To use `slick-pg` in [sbt](http://www.scala-sbt.org/ "slick-sbt") project, add the following to your project file:
 ```scala
-libraryDependencies += "com.typesafe.slick" %% "slick-pg" % "0.24.0"
+libraryDependencies += "com.typesafe.slick" %% "slick-pg" % "4.0.0-RC1"
 ```
 
 > If you need `joda-time` support, pls append dependency:
 ```scala
-libraryDependencies += "com.typesafe.slick" %% "slick-pg_joda-time" % "0.24.0"
+libraryDependencies += "com.typesafe.slick" %% "slick-pg_joda-time" % "4.0.0-RC1"
 ```
 
 > If you need `jts` geom support, pls append dependency:
 ```scala
-libraryDependencies += "com.typesafe.slick" %% "slick-pg_jts" % "0.24.0"
+libraryDependencies += "com.typesafe.slick" %% "slick-pg_jts" % "4.0.0-RC1"
 or
-libraryDependencies += "com.typesafe.slick" %% "slick-pg_jts_lt" % "0.24.0"
+libraryDependencies += "com.typesafe.slick" %% "slick-pg_jts_lt" % "4.0.0-RC1"
 ```
 
 > If you need `json4s` support, pls append dependency:
 ```scala
-libraryDependencies += "com.typesafe.slick" %% "slick-pg_json4s" % "0.24.0"
+libraryDependencies += "com.typesafe.slick" %% "slick-pg_json4s" % "4.0.0-RC1"
 ```
 
 > If you need `play-json` support, pls append dependency:
 ```scala
-libraryDependencies += "com.typesafe.slick" %% "slick-pg_play-json" % "0.24.0"
-or
-libraryDependencies += "com.typesafe.slick" %% "slick-pg_play-json3" % "0.24.0"
+libraryDependencies += "com.typesafe.slick" %% "slick-pg_play-json" % "4.0.0-RC1"
 ```
 
 > If you need `spray-json` support, pls append dependency:
 ```scala
-libraryDependencies += "com.typesafe.slick" %% "slick-pg_spray-json" % "0.24.0"
+libraryDependencies += "com.typesafe.slick" %% "slick-pg_spray-json" % "4.0.0-RC1"
 ```
 
 > If you need `argonaut json` support, pls append dependency:
 ```scala
-libraryDependencies += "com.typesafe.slick" %% "slick-pg_argonaut" % "0.24.0"
+libraryDependencies += "com.typesafe.slick" %% "slick-pg_argonaut" % "4.0.0-RC1"
 ```
 
 > If you need `circe json` support, pls append dependency:
 ```scala
-libraryDependencies += "com.typesafe.slick" %% "slick-pg_circe-json" % "0.24.0"
+libraryDependencies += "com.typesafe.slick" %% "slick-pg_circe-json" % "4.0.0-RC1"
 ```
 
 > If you need `uPickle json` support, pls append dependency:
 ```scala
-libraryDependencies += "com.typesafe.slick" %% "slick-pg_upickle-json" % "0.24.0"
+libraryDependencies += "com.typesafe.slick" %% "slick-pg_upickle-json" % "4.0.0-RC1"
 ```
 
 
@@ -251,7 +249,7 @@ Or, in [maven](http://maven.apache.org/ "maven") project, you can add `slick-pg`
 <dependency>
     <groupId>com.typesafe.slick</groupId>
     <artifactId>slick-pg_2.13</artifactId>
-    <version>0.24.0</version>
+    <version>4.0.0-RC1</version>
 </dependency>
 <!-- other addons if necessary -->
 ...
@@ -265,23 +263,14 @@ Or, in [maven](http://maven.apache.org/ "maven") project, you can add `slick-pg`
 
 Build instructions
 ------------------
-`slick-pg` uses SBT for building and requires Java 8, since it provides support for `java.date` in addon `date2`. Assume you have already installed SBT, then you can simply clone the git repository and build `slick-pg` in the following way:
+Building `slick-pg` for all the supported Scala versions requires sbt and Java 17. Clone the git repository, then run:
 ```
-./sbt update
-./sbt compile
+sbt +compile
 ```
 
-_To run the test suite, you need:_
-- create a user 'test' and db 'test' on your local postgres server, and
-- the user 'test' should be an super user and be the owner of db 'test'
-
-Then you can run the tests like this:
+The tests start PostgreSQL in containers, so they need Docker:
 ```
-./sbt test
-```
-_ps: in the code of unit tests, the `slick` database is setup like this:_
-```scala
-val db = Database.forURL(url = "jdbc:postgresql://localhost/test?user=postgres", driver = "org.postgresql.Driver")
+sbt test
 ```
 
 
