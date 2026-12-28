@@ -6,22 +6,24 @@ import slick.jdbc.{PositionedResult, PostgresProfile}
 import slick.jdbc.SetParameter
 
 import scala.compiletime.{error, erasedValue, summonInline, summonFrom}
+import utils.PgTextReader._
 import utils.PgTokenHelper._
 import utils.TypeConverters._
 import utils.RegisteredTypeConverter
 
-case class TokenConverter[T](level: Int, fromTokenAndLevel: Int => Token => T, toToken: T => Token) {
-  def fromToken(t: Token): T = fromTokenAndLevel(level)(t)
-  def withLevel(l: Int): TokenConverter[T] = copy(level = l)
-}
+/**
+ * @param fromText reads what Postgres printed for the value, or None for NULL
+ * @param isEmpty  whether the value is NULL, a composite with only empty fields, or an array with no elements but empty composites or arrays
+ */
+case class TokenConverter[T](fromText: Option[String] => T, toToken: T => Token, isEmpty: Option[String] => Boolean = _.isEmpty)
 
 
 trait PgCompositeSupport extends utils.PgCommonJdbcTypes with array.PgArrayJdbcTypes { driver: PostgresProfile =>
 
   protected lazy val emptyMembersAsNull = true
 
-  inline implicit def baseConverter[T](using fromString: RegisteredTypeConverter[String, T], toStringFn: RegisteredTypeConverter[T, String]): TokenConverter[T] = new TokenConverter[T](0,
-    level => token => if (token == Null) null.asInstanceOf[T] else fromString.convert(getString(token, level)),
+  inline implicit def baseConverter[T](using fromString: RegisteredTypeConverter[String, T], toStringFn: RegisteredTypeConverter[T, String]): TokenConverter[T] = new TokenConverter[T](
+    _.map(fromString.convert).getOrElse(null.asInstanceOf[T]),
     value => if (value == null) Null else Chunk(toStringFn.convert(value)))
 
   //---
@@ -72,31 +74,32 @@ class PgCompositeSupportUtils(cl: ClassLoader, emptyMembersAsNull: Boolean) {
   import scala.compiletime.{error, erasedValue, summonInline}
 
   inline def mkCompositeFromString[T] = {
-    val c = deriveOrSummon[T](-1)
-    (input: String) =>
-      val root = grouping(Tokenizer.tokenize(input))
-      c.fromToken(root)
-    }
+    val c = deriveOrSummon[T]
+    (input: String) => c.fromText(Some(input))
+  }
 
   inline def mkStringFromComposite[T] = {
-    val c = deriveOrSummon[T](-1)
+    val c = deriveOrSummon[T]
     (value: T) => createString(c.toToken(value))
   }
 
   inline def mkCompositeSeqFromString[T] = {
-    val c: TokenConverter[Seq[T]] = deriveOrSummon[Seq[T]](-1)
-    (input: String) =>
-      val root = grouping(Tokenizer.tokenize(input))
-      c.fromToken(root)
+    val c: TokenConverter[Seq[T]] = deriveOrSummon[Seq[T]]
+    (input: String) => c.fromText(Some(input))
   }
 
   inline def mkStringFromCompositeSeq[T] = {
-    val c: TokenConverter[Seq[T]] = deriveOrSummon[Seq[T]](-1)
+    val c: TokenConverter[Seq[T]] = deriveOrSummon[Seq[T]]
     (value: Seq[T]) => createString(c.toToken(value))
   }
 
-  def seqConverter[T](delegate: TokenConverter[T]): TokenConverter[Seq[T]] = TokenConverter[Seq[T]](delegate.level - 1,
-    _ => token => if (token == Null) null else getChildren(token).map(delegate.fromToken),
+  def seqConverter[T](delegate: TokenConverter[T], nullable: Boolean): TokenConverter[Seq[T]] = TokenConverter[Seq[T]](
+    _.map { t =>
+      val elements = readArray(t)
+      if (!nullable && elements.contains(None))
+        throw new IllegalArgumentException(s"NULL in an array of primitives, use Option for its elements: $t")
+      elements.map(delegate.fromText)
+    }.orNull,
     {
       case vList: Seq[Any] => {
         val members = Open("{") +: vList.map(delegate.toToken) :+ Close("}")
@@ -104,58 +107,51 @@ class PgCompositeSupportUtils(cl: ClassLoader, emptyMembersAsNull: Boolean) {
       }
       case null => Null
       case value => throw new IllegalArgumentException("WRONG type value: " + value)
-    })
+    },
+    _.forall(readArray(_).forall(element => element.isDefined && delegate.isEmpty(element))))
 
-  private def isNull(token: Token): Boolean = token match {
-    case g@GroupToken(_) if emptyMembersAsNull => getChildren(g).forall(isNull)
-    case Null => true
-    case _ => false
-  }
-
-  def optConverter[T](delegate: TokenConverter[T]): TokenConverter[Option[T]] = new TokenConverter[Option[T]](delegate.level,
-    _ => token => if (isNull(token)) None else Some(delegate.fromToken(token)),
+  def optConverter[T](delegate: TokenConverter[T]): TokenConverter[Option[T]] = new TokenConverter[Option[T]](
+    text => if (text.isEmpty || emptyMembersAsNull && delegate.isEmpty(text)) None else Some(delegate.fromText(text)),
     {
       case Some(v: T) => delegate.toToken(v)
       case None => Null
       case value => throw new IllegalArgumentException("WRONG type value: " + value)
-    })
+    },
+    delegate.isEmpty)
 
-  inline def summonInstances[Elems <: Tuple](i: Int): List[TokenConverter[?]] = {
+  inline def summonInstances[Elems <: Tuple]: List[TokenConverter[?]] = {
     inline erasedValue[Elems] match {
-      case _: (elem *: elems) => deriveOrSummon[elem](i + 1) :: summonInstances[elems](i)
+      case _: (elem *: elems) => deriveOrSummon[elem] :: summonInstances[elems]
       case _: EmptyTuple => Nil
     }
   }
 
-  inline def deriveOrSummon[Elem](i: Int): TokenConverter[Elem] = summonFrom {
+  inline def deriveOrSummon[Elem]: TokenConverter[Elem] = summonFrom {
       case m: Mirror.Of[Elem & Struct] =>
-        summonFrom { case ct: ClassTag[Elem & Struct] => derived[Elem & Struct](i).asInstanceOf[TokenConverter[Elem]] }
+        summonFrom { case ct: ClassTag[Elem & Struct] => derived[Elem & Struct].asInstanceOf[TokenConverter[Elem]] }
       case _: (Elem <:< Option[Any]) =>
         inline erasedValue[Elem] match {
           case _: Option[t] =>
-            val elemConverter: TokenConverter[t] = deriveOrSummon[t](i)
+            val elemConverter: TokenConverter[t] = deriveOrSummon[t]
             optConverter(elemConverter).asInstanceOf[TokenConverter[Elem]]
         }
       case _: (Elem <:< Seq[Any]) =>
         inline erasedValue[Elem] match {
           case _: Seq[t] =>
-            val elemConverter: TokenConverter[t] = deriveOrSummon[t](i + 1)
-            seqConverter(elemConverter).asInstanceOf[TokenConverter[Elem]]
+            val elemConverter: TokenConverter[t] = deriveOrSummon[t]
+            val nullable = summonFrom { case _: (`t` <:< AnyVal) => false; case _ => true }
+            seqConverter(elemConverter, nullable).asInstanceOf[TokenConverter[Elem]]
         }
-      case _ => summonInline[TokenConverter[Elem]].withLevel(i)
+      case _ => summonInline[TokenConverter[Elem]]
   }
 
-  def convertProduct[T <: Struct: ClassTag](i: Int)(p: Mirror.ProductOf[T], elems: => List[TokenConverter[?]]): TokenConverter[T] =
-    new TokenConverter[T](i, _ => token =>
-        if (token == Null) null.asInstanceOf[T]
-        else {
-          val args =
-            getChildren(token)
-              .zip(elems)
-              .map { case (token, converter) => converter.fromToken(token) }
+  def convertProduct[T <: Struct: ClassTag](p: Mirror.ProductOf[T], elems: => List[TokenConverter[?]]): TokenConverter[T] =
+    new TokenConverter[T](
+        _.map { t =>
+          val args = readComposite(t).zip(elems).map { case (field, converter) => converter.fromText(field) }
 
           classTag.runtimeClass.getConstructors.head.newInstance(args:_*).asInstanceOf[T]
-        }, value =>
+        }.getOrElse(null.asInstanceOf[T]), value =>
         if (value == null) Null
         else {
           val tokens = value.asInstanceOf[Product].productIterator.zip(elems).toSeq.map({
@@ -163,12 +159,16 @@ class PgCompositeSupportUtils(cl: ClassLoader, emptyMembersAsNull: Boolean) {
           })
           val members = Open("(") +: tokens :+ Close(")")
           GroupToken(members)
+        },
+        _.forall { t =>
+          val (fields, unmapped) = readComposite(t).splitAt(elems.size)
+          fields.zip(elems).forall { case (field, converter) => converter.isEmpty(field) } && unmapped.forall(_.isEmpty)
         })
 
-  inline def derived[T <: Struct: ClassTag](i: Int)(using m: Mirror.Of[T]): TokenConverter[T] = {
-    lazy val elemInstances = summonInstances[m.MirroredElemTypes](i)
+  inline def derived[T <: Struct: ClassTag](using m: Mirror.Of[T]): TokenConverter[T] = {
+    lazy val elemInstances = summonInstances[m.MirroredElemTypes]
     inline m match
-      case p: Mirror.ProductOf[T] => convertProduct[T](i)(p, elemInstances)
+      case p: Mirror.ProductOf[T] => convertProduct[T](p, elemInstances)
   }
 
 }
