@@ -6,7 +6,7 @@ val scala3 = "3.9.0"
 val slickVersion = "4.0.0-RC2"
 val testcontainersVersion = "0.44.1"
 val json4sVersion = "4.1.1"
-val circeVersion = "0.14.16"
+val circeVersion = "0.14.17"
 
 lazy val commonSettings = Seq(
   organizationName := "slick-pg",
