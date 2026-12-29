@@ -9,6 +9,17 @@
       "matchStrings": ["val (?<depName>scala(212|3)) = \"(?<currentValue>.+)\""],
       "packageNameTemplate": "org.scala-lang:scala-library",
       "datasourceTemplate": "maven"
+    },
+    {
+      "description": "Keep the README's install versions at the latest slick-pg release",
+      "customType": "regex",
+      "managerFilePatterns": ["/^README\\.md$/"],
+      "matchStrings": [
+        "\"com\\.typesafe\\.slick\" %% \"slick-pg[^\"]*\" % \"(?<currentValue>[^\"]+)\"",
+        "<artifactId>slick-pg_2\\.13</artifactId>\\s*<version>(?<currentValue>[^<]+)</version>"
+      ],
+      "depNameTemplate": "com.typesafe.slick:slick-pg_2.13",
+      "datasourceTemplate": "maven"
     }
   ],
   "packageRules": [
