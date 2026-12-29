@@ -2,7 +2,7 @@ val scala212 = "2.12.21"
 val scala213 = "2.13.18"
 val scala3 = "3.9.0"
 
-// Renovate updates dependencies that share a version together
+// Modules that are released together share a version, so they get updated together
 val slickVersion = "4.0.0-RC2"
 val testcontainersVersion = "0.44.1"
 val json4sVersion = "4.1.1"
