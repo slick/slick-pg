@@ -178,7 +178,7 @@ lazy val slickPgUPickleJson = (project in file("./addons/upickle-json"))
     name := "slick-pg_upickle-json",
     description := "Slick extensions for PostgreSQL - uPickle module",
     libraryDependencies := mainDependencies(scalaVersion.value) ++
-      Seq("com.lihaoyi" %% "ujson" % "3.1.4")
+      Seq("com.lihaoyi" %% "ujson" % "4.4.3")
   )
   .dependsOn(slickPgCore % "test->test;compile->compile")
 

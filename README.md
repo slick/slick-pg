@@ -167,7 +167,7 @@ Here's the related technical details:
 | `spray-json` JsValue                                                                                     | json                  | `spray-json` v1.3.5                  |
 | `argonaut json` Json                                                                                     | json                  | `argonaut` v6.3.9                    |
 | `circe json` Json                                                                                        | json                  | `circe` v0.14.6                      |
-| `uPickle json` Json                                                                                      | json                  | `uPickle` v3.1.4                     |
+| `uPickle json` Json                                                                                      | json                  | `uPickle` v4.4.3                     |
 | `jawn json` Json                                                                                         | json                  | `jawn` v1.5.1                        |
 | (TsQuery+TsVector)                                                                                       | `text` search         | no 3rd party dependencies            |
 | `jts` Geometry                                                                                           | `postgis` geometry    | `jts` v1.14.0                        |
