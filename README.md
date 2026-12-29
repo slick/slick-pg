@@ -198,49 +198,49 @@ Install
 -------
 To use `slick-pg` in [sbt](http://www.scala-sbt.org/ "slick-sbt") project, add the following to your project file:
 ```scala
-libraryDependencies += "com.typesafe.slick" %% "slick-pg" % "4.0.0-RC1"
+libraryDependencies += "com.typesafe.slick" %% "slick-pg" % "4.0.0-RC2"
 ```
 
 > If you need `joda-time` support, pls append dependency:
 ```scala
-libraryDependencies += "com.typesafe.slick" %% "slick-pg_joda-time" % "4.0.0-RC1"
+libraryDependencies += "com.typesafe.slick" %% "slick-pg_joda-time" % "4.0.0-RC2"
 ```
 
 > If you need `jts` geom support, pls append dependency:
 ```scala
-libraryDependencies += "com.typesafe.slick" %% "slick-pg_jts" % "4.0.0-RC1"
+libraryDependencies += "com.typesafe.slick" %% "slick-pg_jts" % "4.0.0-RC2"
 or
-libraryDependencies += "com.typesafe.slick" %% "slick-pg_jts_lt" % "4.0.0-RC1"
+libraryDependencies += "com.typesafe.slick" %% "slick-pg_jts_lt" % "4.0.0-RC2"
 ```
 
 > If you need `json4s` support, pls append dependency:
 ```scala
-libraryDependencies += "com.typesafe.slick" %% "slick-pg_json4s" % "4.0.0-RC1"
+libraryDependencies += "com.typesafe.slick" %% "slick-pg_json4s" % "4.0.0-RC2"
 ```
 
 > If you need `play-json` support, pls append dependency:
 ```scala
-libraryDependencies += "com.typesafe.slick" %% "slick-pg_play-json" % "4.0.0-RC1"
+libraryDependencies += "com.typesafe.slick" %% "slick-pg_play-json" % "4.0.0-RC2"
 ```
 
 > If you need `spray-json` support, pls append dependency:
 ```scala
-libraryDependencies += "com.typesafe.slick" %% "slick-pg_spray-json" % "4.0.0-RC1"
+libraryDependencies += "com.typesafe.slick" %% "slick-pg_spray-json" % "4.0.0-RC2"
 ```
 
 > If you need `argonaut json` support, pls append dependency:
 ```scala
-libraryDependencies += "com.typesafe.slick" %% "slick-pg_argonaut" % "4.0.0-RC1"
+libraryDependencies += "com.typesafe.slick" %% "slick-pg_argonaut" % "4.0.0-RC2"
 ```
 
 > If you need `circe json` support, pls append dependency:
 ```scala
-libraryDependencies += "com.typesafe.slick" %% "slick-pg_circe-json" % "4.0.0-RC1"
+libraryDependencies += "com.typesafe.slick" %% "slick-pg_circe-json" % "4.0.0-RC2"
 ```
 
 > If you need `uPickle json` support, pls append dependency:
 ```scala
-libraryDependencies += "com.typesafe.slick" %% "slick-pg_upickle-json" % "4.0.0-RC1"
+libraryDependencies += "com.typesafe.slick" %% "slick-pg_upickle-json" % "4.0.0-RC2"
 ```
 
 
@@ -249,7 +249,7 @@ Or, in [maven](http://maven.apache.org/ "maven") project, you can add `slick-pg`
 <dependency>
     <groupId>com.typesafe.slick</groupId>
     <artifactId>slick-pg_2.13</artifactId>
-    <version>4.0.0-RC1</version>
+    <version>4.0.0-RC2</version>
 </dependency>
 <!-- other addons if necessary -->
 ...
