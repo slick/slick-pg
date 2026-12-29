@@ -1,6 +1,8 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "description": "Scala Steward updates everything except GitHub Actions",
   "extends": ["config:recommended"],
-  "enabledManagers": ["github-actions"]
+  "sbt": {
+    "description": "Scala Steward updates these",
+    "enabled": false
+  }
 }
