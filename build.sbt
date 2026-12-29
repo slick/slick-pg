@@ -60,7 +60,6 @@ def mainDependencies(scalaVersion: String) = {
     "dev.zio" %% "izumi-reflect" % "3.0.11",
     "com.typesafe.slick" %% "slick" % slickVersion,
     "com.typesafe.slick" %% "slick-future" % slickVersion,
-    "co.fs2" %% "fs2-core" % "3.12.0",
     "org.postgresql" % "postgresql" % "42.7.15",
     "org.scala-lang.modules" %% "scala-collection-compat" % "2.14.0",
     "org.slf4j" % "slf4j-simple" % "2.0.20" % "provided",
